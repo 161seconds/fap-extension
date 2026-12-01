@@ -1,0 +1,288 @@
+import { useEffect, useState, type ReactNode } from "react";
+import {
+  addDays, CACHE_KEY, clockVN, EXTENSION_WEEKS, lessonFocus, monday, STATUS_KEY, todayVN, VN,
+  type Action, type Cache, type Exam, type Lesson, type SyncStatus, type Timed,
+} from "./model.ts";
+
+const views = ["Hôm nay", "Lịch tuần", "Lịch thi"] as const;
+type View = typeof views[number];
+const dayLabel = new Intl.DateTimeFormat("vi-VN", { weekday: "long", timeZone: "UTC" });
+const timestamp = new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeStyle: "short", timeZone: VN });
+const shortDate = (day: string) => `${day.slice(8, 10)}/${day.slice(5, 7)}`;
+const fullDate = (day: string) => `${shortDate(day)}/${day.slice(0, 4)}`;
+const rangeLabel = (from: string, to: string) =>
+  `${from.slice(0, 4) === to.slice(0, 4) ? shortDate(from) : fullDate(from)} – ${fullDate(to)}`;
+const weekLabel = (week: string) => rangeLabel(week, addDays(week, 6));
+const scopeLabel = (scope: string) => scope === "exams" ? "Lịch thi" : `Tuần ${weekLabel(scope)}`;
+
+function weekRanges(cache: Cache) {
+  const ranges: { first: string; last: string }[] = [];
+  for (const week of Object.keys(cache.weeks).sort()) {
+    const previous = ranges.at(-1);
+    if (previous && addDays(previous.last, 7) === week) previous.last = week;
+    else ranges.push({ first: week, last: week });
+  }
+  return ranges.map(({ first, last }) => rangeLabel(first, addDays(last, 6))).join(", ");
+}
+
+function ScheduleRow({ item, children }: { item: Timed & { subject: string }; children: ReactNode }) {
+  return (
+    <li className="schedule-row">
+      <div className="hours">
+        {item.start ? <strong>{item.start}</strong> : <small>Chưa có giờ</small>}
+        {item.end && <small>{item.end}</small>}
+      </div>
+      <div className="subject">
+        <strong>{item.subject}</strong>
+        {children}
+      </div>
+    </li>
+  );
+}
+
+function Lessons({ items }: { items: Lesson[] }) {
+  return (
+    <ul className="schedule-list">
+      {items.map((item, index) => (
+        <ScheduleRow key={index} item={item}>
+          <small>{`Slot ${item.slot}`}{item.room && ` · Phòng ${item.room}`}</small>
+        </ScheduleRow>
+      ))}
+    </ul>
+  );
+}
+
+function Exams({ items }: { items: Exam[] }) {
+  return (
+    <ul className="schedule-list">
+      {items.map((item, index) => (
+        <ScheduleRow key={index} item={item}>
+          <small><time dateTime={item.date}>{fullDate(item.date)}</time>{item.room && ` · Phòng ${item.room}`}</small>
+          {item.format && <small>Hình thức {item.format}</small>}
+          {item.kind && <small>Loại {item.kind}</small>}
+          {item.note && <small>{item.note}</small>}
+        </ScheduleRow>
+      ))}
+    </ul>
+  );
+}
+
+function ScopeNotice({ cache, scope, updatedAt }: { cache?: Cache; scope: string; updatedAt?: string }) {
+  const error = cache?.report?.pending[scope];
+  return (
+    <>
+      {updatedAt && <p className="muted scope-note">Cập nhật {timestamp.format(new Date(updatedAt))}</p>}
+      {error && <p className="notice">{error}{updatedAt && " Đang xem bản đã lưu."}</p>}
+      {!updatedAt && !error && <p className="empty">Chưa đồng bộ.</p>}
+    </>
+  );
+}
+
+export function SchedulePopup() {
+  const [cache, setCache] = useState<Cache>();
+  const [status, setStatus] = useState<SyncStatus>();
+  const [loading, setLoading] = useState(true);
+  const [sending, setSending] = useState(false);
+  const [message, setMessage] = useState("");
+  const [confirmClear, setConfirmClear] = useState(false);
+  const [view, setView] = useState<View>("Hôm nay");
+  const [tomorrow, setTomorrow] = useState(false);
+  const [selectedWeek, setSelectedWeek] = useState<string>();
+  const [now, setNow] = useState(() => new Date());
+
+  useEffect(() => {
+    let revision = 0;
+    let closed = false;
+    async function refresh() {
+      const requested = ++revision;
+      try {
+        const [local, session] = await Promise.all([
+          chrome.storage.local.get<{ [CACHE_KEY]?: Cache }>([CACHE_KEY]),
+          chrome.storage.session.get<{ [STATUS_KEY]?: SyncStatus }>([STATUS_KEY]),
+        ]);
+        if (closed || requested !== revision) return;
+        setCache(local[CACHE_KEY]);
+        setStatus(session[STATUS_KEY]);
+      } catch {
+        if (!closed) setMessage("Không đọc được bộ nhớ Chrome.");
+      } finally {
+        if (!closed && requested === revision) setLoading(false);
+      }
+    }
+    const changed: Parameters<typeof chrome.storage.onChanged.addListener>[0] = (changes, area) => {
+      if ((area === "local" && CACHE_KEY in changes) || (area === "session" && STATUS_KEY in changes)) void refresh();
+    };
+    chrome.storage.onChanged.addListener(changed);
+    void refresh();
+    void chrome.runtime.sendMessage({ type: "status" } satisfies Action).catch(() => {});
+    const ticker = setInterval(() => setNow(new Date()), 15000);
+    return () => {
+      closed = true;
+      chrome.storage.onChanged.removeListener(changed);
+      clearInterval(ticker);
+    };
+  }, []);
+
+  async function send(action: Action) {
+    setSending(true);
+    setMessage("");
+    try {
+      const result = await chrome.runtime.sendMessage(action);
+      if (!result?.ok) setMessage(result?.message ?? "Không gửi được yêu cầu.");
+      else if (action.type === "clear") setConfirmClear(false);
+    } catch {
+      setMessage("Không kết nối được với extension.");
+    } finally {
+      setSending(false);
+    }
+  }
+
+  const today = todayVN(now);
+  const thisWeek = monday(today);
+  const day = tomorrow ? addDays(today, 1) : today;
+  const week = selectedWeek ?? thisWeek;
+  const busy = status?.kind === "running";
+  const report = cache?.report;
+  const pending = Object.entries(report?.pending ?? {});
+  const failures = pending.filter(([, error]) => error);
+  const ranges = cache && weekRanges(cache);
+  const complete = report?.hasEnd && report.first === thisWeek && !pending.length;
+  const latest = cache && [...Object.values(cache.weeks).map(value => value.updatedAt), cache.exams?.updatedAt ?? ""].sort().at(-1);
+  const syncDisabled = loading || sending || busy || status?.kind === "switch";
+
+  const dayWeek = cache?.weeks[monday(day)];
+  const dayItems = dayWeek?.items.filter(item => item.date === day) ?? [];
+  const focus = lessonFocus(dayItems, day, clockVN(now));
+  const weekData = cache?.weeks[week];
+  const examItems = cache?.exams?.items.filter(item => item.date >= today) ?? [];
+
+  return (
+    <div className="shell">
+      <header>
+        <div className="header-row">
+          <h1>FAP Quick View</h1>
+          <button className="primary" disabled={syncDisabled} onClick={() => void send({ type: "start", mode: "all" })}>
+            {latest ? "Đồng bộ lại" : "Đồng bộ toàn bộ"}
+          </button>
+        </div>
+        {cache && (
+          <div className="account" title={cache.account.name}>
+            {cache.account.name}{cache.account.name !== cache.account.id && ` · ${cache.account.id}`}
+          </div>
+        )}
+        {latest && <p className="muted">Cập nhật {timestamp.format(new Date(latest))}</p>}
+        {ranges && <p className="muted">Tuần đã lưu {ranges}</p>}
+        {complete && !busy && <p className="complete">Đã đồng bộ toàn bộ</p>}
+        {report && !report.hasEnd && <p className="muted">FAP chưa cho biết tuần cuối.</p>}
+        {report && Boolean(pending.length) && !busy &&
+          <p className="muted">Còn {pending.length} phạm vi chưa tải xong.</p>}
+      </header>
+
+      {status?.kind === "running" && (
+        <div className="notice" role="status">
+          {status.scope ? `Đang tải ${scopeLabel(status.scope).toLowerCase()}` : "Đang mở FAP"}
+          {status.total > 0 && (
+            <progress aria-label="Tiến độ đồng bộ" max={status.total} value={status.done} />
+          )}
+        </div>
+      )}
+      {(status?.kind === "login" || status?.kind === "error") && <p className="notice" role="status">{status.message}</p>}
+      {message && <p className="notice" role="alert">{message}</p>}
+
+      {status?.kind === "switch" && (
+        <div className="notice" role="status">
+          <p>Chuyển sang {status.account.name} · {status.account.id}? Lịch đã lưu của tài khoản hiện tại sẽ bị xóa.</p>
+          <div className="actions">
+            <button className="primary" disabled={sending} onClick={() => void send({
+              type: "start", mode: status.mode, confirmId: status.account.id,
+            })}>Đổi tài khoản</button>
+            <button disabled={sending} onClick={() => void send({ type: "dismiss" })}>Hủy</button>
+          </div>
+        </div>
+      )}
+
+      <nav aria-label="Chế độ xem lịch" className="navigation">
+        {views.map(tab => (
+          <button key={tab} aria-pressed={view === tab} onClick={() => {
+            setView(tab);
+            if (tab === "Hôm nay") setTomorrow(false);
+          }}>{tab}</button>
+        ))}
+      </nav>
+
+      <main>
+        {loading && <p className="empty">Đang đọc lịch đã lưu…</p>}
+        {!loading && view === "Hôm nay" && (
+          <section aria-labelledby="day-heading">
+            <div className="section-row">
+              <h2 id="day-heading">{dayLabel.format(new Date(day))}, {shortDate(day)}</h2>
+              <button onClick={() => setTomorrow(!tomorrow)}>{tomorrow ? "Về hôm nay" : "Ngày mai"}</button>
+            </div>
+            <ScopeNotice cache={cache} scope={monday(day)} updatedAt={dayWeek?.updatedAt} />
+            {dayWeek && !tomorrow && dayItems.length > 0 && (
+              <div className="focus">
+                <div><small>Đang diễn ra</small><strong>{focus.current?.subject ?? "Không có"}</strong></div>
+                <div><small>Tiết tiếp theo</small><strong>{focus.next ? `${focus.next.start} · ${focus.next.subject}` : "Không có"}</strong></div>
+              </div>
+            )}
+            {dayWeek && (dayItems.length ? <Lessons items={dayItems} /> : <p className="empty">Không có lịch.</p>)}
+          </section>
+        )}
+        {!loading && view === "Lịch tuần" && (
+          <section aria-labelledby="week-heading">
+            <div className="section-row">
+              <button aria-label="Tuần trước" onClick={() => setSelectedWeek(addDays(week, -7))}>‹</button>
+              <h2 id="week-heading">{weekLabel(week)}</h2>
+              <button aria-label="Tuần sau" onClick={() => setSelectedWeek(addDays(week, 7))}>›</button>
+              {week !== thisWeek && <button onClick={() => setSelectedWeek(undefined)}>Tuần này</button>}
+            </div>
+            <ScopeNotice cache={cache} scope={week} updatedAt={weekData?.updatedAt} />
+            {weekData && Array.from({ length: 7 }, (_, index) => {
+              const date = addDays(week, index);
+              const items = weekData.items.filter(item => item.date === date);
+              return (
+                <div className="week-day" key={date}>
+                  <h3>{dayLabel.format(new Date(date))} · {shortDate(date)}</h3>
+                  {items.length ? <Lessons items={items} /> : <p className="muted">Không có lịch.</p>}
+                </div>
+              );
+            })}
+          </section>
+        )}
+        {!loading && view === "Lịch thi" && (
+          <section aria-labelledby="exams-heading">
+            <div className="section-row"><h2 id="exams-heading">Lịch thi sắp tới</h2></div>
+            <ScopeNotice cache={cache} scope="exams" updatedAt={cache?.exams?.updatedAt} />
+            {cache?.exams && (examItems.length ? <Exams items={examItems} /> : <p className="empty">Không có lịch thi.</p>)}
+          </section>
+        )}
+      </main>
+
+      <footer>
+        {Boolean(failures.length) && !busy && (
+          <details>
+            <summary>Phạm vi tải lỗi</summary>
+            <ul>{failures.map(([scope, error]) => <li key={scope}>{scopeLabel(scope)} · {error}</li>)}</ul>
+          </details>
+        )}
+        <div className="actions">
+          {Boolean(pending.length) && !busy &&
+            <button disabled={syncDisabled} onClick={() => void send({ type: "start", mode: "retry" })}>Thử tải phần còn thiếu</button>}
+          {report && !report.hasEnd && !busy &&
+            <button disabled={syncDisabled} onClick={() => void send({ type: "start", mode: "extend" })}>Tải thêm {EXTENSION_WEEKS} tuần</button>}
+          {(cache || busy || status?.kind === "switch") && !confirmClear &&
+            <button className="destructive" disabled={sending} onClick={() => setConfirmClear(true)}>Xóa dữ liệu</button>}
+        </div>
+        {confirmClear && (
+          <div className="notice">
+            <p>Xóa lịch và tài khoản đã lưu trên thiết bị này?</p>
+            <div className="actions">
+              <button className="destructive" disabled={sending} onClick={() => void send({ type: "clear" })}>Xác nhận xóa</button>
+              <button disabled={sending} onClick={() => setConfirmClear(false)}>Hủy</button>
+            </div>
+          </div>
+        )}
+      </footer>
+    </div>
+  );
+}

@@ -1,0 +1,18 @@
+{
+  "manifest_version": 3,
+  "name": "FAP Quick View",
+  "version": "0.3.0",
+  "description": "Xem thời khóa biểu và lịch thi FAP đã đồng bộ, kể cả khi ngoại tuyến.",
+  "minimum_chrome_version": "120",
+  "incognito": "not_allowed",
+  "action": {
+    "default_title": "FAP Quick View",
+    "default_popup": "index.html"
+  },
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "permissions": ["storage", "scripting"],
+  "host_permissions": ["https://fap.fpt.edu.vn/*", "http://127.0.0.1/*"]
+}
