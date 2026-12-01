@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   addDays, CACHE_KEY, clockVN, EXTENSION_WEEKS, lessonFocus, monday, STATUS_KEY, todayVN, VN,
   type Action, type Cache, type Exam, type Lesson, type SyncStatus, type Timed,
@@ -7,6 +7,7 @@ import {
 const views = ["Hôm nay", "Lịch tuần", "Lịch thi"] as const;
 type View = typeof views[number];
 const dayLabel = new Intl.DateTimeFormat("vi-VN", { weekday: "long", timeZone: "UTC" });
+const shortDayLabel = new Intl.DateTimeFormat("vi-VN", { weekday: "short", timeZone: "UTC" });
 const timestamp = new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeStyle: "short", timeZone: VN });
 const shortDate = (day: string) => `${day.slice(8, 10)}/${day.slice(5, 7)}`;
 const fullDate = (day: string) => `${shortDate(day)}/${day.slice(0, 4)}`;
@@ -25,9 +26,13 @@ function weekRanges(cache: Cache) {
   return ranges.map(({ first, last }) => rangeLabel(first, addDays(last, 6))).join(", ");
 }
 
-function ScheduleRow({ item, children }: { item: Timed & { subject: string }; children: ReactNode }) {
+function ScheduleRow({ item, children, current }: {
+  item: Timed & { subject: string };
+  children: ReactNode;
+  current?: boolean;
+}) {
   return (
-    <li className="schedule-row">
+    <li className="schedule-row" aria-current={current ? "time" : undefined}>
       <div className="hours">
         {item.start ? <strong>{item.start}</strong> : <small>Chưa có giờ</small>}
         {item.end && <small>{item.end}</small>}
@@ -40,11 +45,11 @@ function ScheduleRow({ item, children }: { item: Timed & { subject: string }; ch
   );
 }
 
-function Lessons({ items }: { items: Lesson[] }) {
+function Lessons({ items, current }: { items: Lesson[]; current?: Lesson }) {
   return (
     <ul className="schedule-list">
       {items.map((item, index) => (
-        <ScheduleRow key={index} item={item}>
+        <ScheduleRow key={index} item={item} current={item === current}>
           <small>{`Slot ${item.slot}`}{item.room && ` · Phòng ${item.room}`}</small>
         </ScheduleRow>
       ))}
@@ -58,21 +63,30 @@ function Exams({ items }: { items: Exam[] }) {
       {items.map((item, index) => (
         <ScheduleRow key={index} item={item}>
           <small><time dateTime={item.date}>{fullDate(item.date)}</time>{item.room && ` · Phòng ${item.room}`}</small>
-          {item.format && <small>Hình thức {item.format}</small>}
-          {item.kind && <small>Loại {item.kind}</small>}
-          {item.note && <small>{item.note}</small>}
+          {(item.format || item.kind) && (
+            <div className="exam-tags">
+              {item.format && <small title="Hình thức thi">{item.format}</small>}
+              {item.kind && <small title="Loại thi">{item.kind}</small>}
+            </div>
+          )}
+          {item.note && <small className="exam-note">{item.note}</small>}
         </ScheduleRow>
       ))}
     </ul>
   );
 }
 
-function ScopeNotice({ cache, scope, updatedAt }: { cache?: Cache; scope: string; updatedAt?: string }) {
+function ScopeNotice({ cache, scope, updatedAt, latest }: {
+  cache?: Cache;
+  scope: string;
+  updatedAt?: string;
+  latest?: string;
+}) {
   const error = cache?.report?.pending[scope];
   return (
     <>
-      {updatedAt && <p className="muted scope-note">Cập nhật {timestamp.format(new Date(updatedAt))}</p>}
-      {error && <p className="notice">{error}{updatedAt && " Đang xem bản đã lưu."}</p>}
+      {updatedAt && updatedAt !== latest && <p className="muted scope-note">Cập nhật {timestamp.format(new Date(updatedAt))}</p>}
+      {error && <p className="notice warning">{error}{updatedAt && " Đang xem bản đã lưu."}</p>}
       {!updatedAt && !error && <p className="empty">Chưa đồng bộ.</p>}
     </>
   );
@@ -89,6 +103,7 @@ export function SchedulePopup() {
   const [tomorrow, setTomorrow] = useState(false);
   const [selectedWeek, setSelectedWeek] = useState<string>();
   const [now, setNow] = useState(() => new Date());
+  const scroller = useRef<HTMLElement>(null);
 
   useEffect(() => {
     let revision = 0;
@@ -155,27 +170,24 @@ export function SchedulePopup() {
   const focus = lessonFocus(dayItems, day, clockVN(now));
   const weekData = cache?.weeks[week];
   const examItems = cache?.exams?.items.filter(item => item.date >= today) ?? [];
+  const account = cache?.account;
+  const accountLabel = account && (account.name === account.id ? account.id : `${account.name} · ${account.id}`);
+
+  useEffect(() => { scroller.current?.scrollTo(0, 0); }, [view, day, week]);
 
   return (
     <div className="shell">
-      <header>
-        <div className="header-row">
-          <h1>FAP Quick View</h1>
-          <button className="primary" disabled={syncDisabled} onClick={() => void send({ type: "start", mode: "all" })}>
-            {latest ? "Đồng bộ lại" : "Đồng bộ toàn bộ"}
-          </button>
-        </div>
-        {cache && (
-          <div className="account" title={cache.account.name}>
-            {cache.account.name}{cache.account.name !== cache.account.id && ` · ${cache.account.id}`}
+      <header className="topbar">
+        <div className="identity">
+          <span className="calendar-mark" aria-hidden="true" />
+          <div className="brand">
+            <h1>FAP Quick View</h1>
+            {accountLabel && <p className="account" title={accountLabel}>{accountLabel}</p>}
           </div>
-        )}
-        {latest && <p className="muted">Cập nhật {timestamp.format(new Date(latest))}</p>}
-        {ranges && <p className="muted">Tuần đã lưu {ranges}</p>}
-        {complete && !busy && <p className="complete">Đã đồng bộ toàn bộ</p>}
-        {report && !report.hasEnd && <p className="muted">FAP chưa cho biết tuần cuối.</p>}
-        {report && Boolean(pending.length) && !busy &&
-          <p className="muted">Còn {pending.length} phạm vi chưa tải xong.</p>}
+        </div>
+        <button className="primary sync-button" disabled={syncDisabled} onClick={() => void send({ type: "start", mode: "all" })}>
+          {latest ? "Đồng bộ lại" : "Đồng bộ toàn bộ"}
+        </button>
       </header>
 
       {status?.kind === "running" && (
@@ -186,11 +198,11 @@ export function SchedulePopup() {
           )}
         </div>
       )}
-      {(status?.kind === "login" || status?.kind === "error") && <p className="notice" role="status">{status.message}</p>}
-      {message && <p className="notice" role="alert">{message}</p>}
+      {(status?.kind === "login" || status?.kind === "error") && <p className="notice warning" role="status">{status.message}</p>}
+      {message && <p className="notice warning" role="alert">{message}</p>}
 
       {status?.kind === "switch" && (
-        <div className="notice" role="status">
+        <div className="notice warning" role="status">
           <p>Chuyển sang {status.account.name} · {status.account.id}? Lịch đã lưu của tài khoản hiện tại sẽ bị xóa.</p>
           <div className="actions">
             <button className="primary" disabled={sending} onClick={() => void send({
@@ -210,55 +222,87 @@ export function SchedulePopup() {
         ))}
       </nav>
 
-      <main>
+      <main ref={scroller}>
         {loading && <p className="empty">Đang đọc lịch đã lưu…</p>}
         {!loading && view === "Hôm nay" && (
           <section aria-labelledby="day-heading">
             <div className="section-row">
-              <h2 id="day-heading">{dayLabel.format(new Date(day))}, {shortDate(day)}</h2>
+              <h2 id="day-heading">{dayLabel.format(new Date(day))} <time className="date-label" dateTime={day}>{shortDate(day)}</time></h2>
               <button onClick={() => setTomorrow(!tomorrow)}>{tomorrow ? "Về hôm nay" : "Ngày mai"}</button>
             </div>
-            <ScopeNotice cache={cache} scope={monday(day)} updatedAt={dayWeek?.updatedAt} />
-            {dayWeek && !tomorrow && dayItems.length > 0 && (
+            <ScopeNotice cache={cache} scope={monday(day)} updatedAt={dayWeek?.updatedAt} latest={latest} />
+            {!tomorrow && (focus.current || focus.next) && (
               <div className="focus">
-                <div><small>Đang diễn ra</small><strong>{focus.current?.subject ?? "Không có"}</strong></div>
-                <div><small>Tiết tiếp theo</small><strong>{focus.next ? `${focus.next.start} · ${focus.next.subject}` : "Không có"}</strong></div>
+                <div>
+                  <small className={focus.current ? "live" : undefined}>Đang diễn ra</small>
+                  <strong title={focus.current?.subject}>{focus.current?.subject ?? "Không có"}</strong>
+                  {focus.current?.end && <small>Đến {focus.current.end}</small>}
+                </div>
+                <div>
+                  <small>Tiết tiếp theo</small>
+                  <strong title={focus.next?.subject}>{focus.next?.subject ?? "Không có"}</strong>
+                  {focus.next?.start && <small>{focus.next.start}</small>}
+                </div>
               </div>
             )}
-            {dayWeek && (dayItems.length ? <Lessons items={dayItems} /> : <p className="empty">Không có lịch.</p>)}
+            {dayWeek && (dayItems.length
+              ? <Lessons items={dayItems} current={tomorrow ? undefined : focus.current} />
+              : <p className="empty">Không có lịch.</p>)}
           </section>
         )}
         {!loading && view === "Lịch tuần" && (
           <section aria-labelledby="week-heading">
-            <div className="section-row">
-              <button aria-label="Tuần trước" onClick={() => setSelectedWeek(addDays(week, -7))}>‹</button>
+            <div className="section-row week-toolbar">
               <h2 id="week-heading">{weekLabel(week)}</h2>
-              <button aria-label="Tuần sau" onClick={() => setSelectedWeek(addDays(week, 7))}>›</button>
-              {week !== thisWeek && <button onClick={() => setSelectedWeek(undefined)}>Tuần này</button>}
+              <div className="week-controls">
+                {week !== thisWeek && <button onClick={() => setSelectedWeek(undefined)}>Tuần này</button>}
+                <button className="arrow" aria-label="Tuần trước" onClick={() => setSelectedWeek(addDays(week, -7))}>‹</button>
+                <button className="arrow" aria-label="Tuần sau" onClick={() => setSelectedWeek(addDays(week, 7))}>›</button>
+              </div>
             </div>
-            <ScopeNotice cache={cache} scope={week} updatedAt={weekData?.updatedAt} />
-            {weekData && Array.from({ length: 7 }, (_, index) => {
-              const date = addDays(week, index);
-              const items = weekData.items.filter(item => item.date === date);
-              return (
-                <div className="week-day" key={date}>
-                  <h3>{dayLabel.format(new Date(date))} · {shortDate(date)}</h3>
-                  {items.length ? <Lessons items={items} /> : <p className="muted">Không có lịch.</p>}
-                </div>
-              );
-            })}
+            <ScopeNotice cache={cache} scope={week} updatedAt={weekData?.updatedAt} latest={latest} />
+            {weekData && (
+              <ol className="week-list">
+                {Array.from({ length: 7 }, (_, index) => {
+                  const date = addDays(week, index);
+                  const day = new Date(date);
+                  const items = weekData.items.filter(item => item.date === date);
+                  return (
+                    <li className="week-day" key={date}>
+                      <h3 aria-current={date === today ? "date" : undefined} title={`${dayLabel.format(day)} ${fullDate(date)}`}>
+                        <span>{shortDayLabel.format(day)}</span>
+                        <time dateTime={date}>{shortDate(date)}</time>
+                      </h3>
+                      {items.length ? <Lessons items={items} /> : <p className="muted">Không có lịch.</p>}
+                    </li>
+                  );
+                })}
+              </ol>
+            )}
           </section>
         )}
         {!loading && view === "Lịch thi" && (
           <section aria-labelledby="exams-heading">
             <div className="section-row"><h2 id="exams-heading">Lịch thi sắp tới</h2></div>
-            <ScopeNotice cache={cache} scope="exams" updatedAt={cache?.exams?.updatedAt} />
+            <ScopeNotice cache={cache} scope="exams" updatedAt={cache?.exams?.updatedAt} latest={latest} />
             {cache?.exams && (examItems.length ? <Exams items={examItems} /> : <p className="empty">Không có lịch thi.</p>)}
           </section>
         )}
       </main>
 
-      <footer>
+      <footer className="footer">
+        {(cache || busy || status?.kind === "switch") && (
+          <div className="footer-meta">
+            <div className="cache-info">
+              {complete && !busy && <p className="complete">Đã đồng bộ toàn bộ</p>}
+              {latest && <p className="muted">Cập nhật {timestamp.format(new Date(latest))}</p>}
+              {ranges && <p className="muted">Tuần đã lưu {ranges}</p>}
+              {report && !report.hasEnd && <p className="muted">FAP chưa cho biết tuần cuối.</p>}
+              {Boolean(pending.length) && !busy && <p className="muted">Còn {pending.length} phạm vi chưa tải xong.</p>}
+            </div>
+            {!confirmClear && <button className="clear-button" disabled={sending} onClick={() => setConfirmClear(true)}>Xóa dữ liệu</button>}
+          </div>
+        )}
         {Boolean(failures.length) && !busy && (
           <details>
             <summary>Phạm vi tải lỗi</summary>
@@ -270,11 +314,9 @@ export function SchedulePopup() {
             <button disabled={syncDisabled} onClick={() => void send({ type: "start", mode: "retry" })}>Thử tải phần còn thiếu</button>}
           {report && !report.hasEnd && !busy &&
             <button disabled={syncDisabled} onClick={() => void send({ type: "start", mode: "extend" })}>Tải thêm {EXTENSION_WEEKS} tuần</button>}
-          {(cache || busy || status?.kind === "switch") && !confirmClear &&
-            <button className="destructive" disabled={sending} onClick={() => setConfirmClear(true)}>Xóa dữ liệu</button>}
         </div>
         {confirmClear && (
-          <div className="notice">
+          <div className="notice warning">
             <p>Xóa lịch và tài khoản đã lưu trên thiết bị này?</p>
             <div className="actions">
               <button className="destructive" disabled={sending} onClick={() => void send({ type: "clear" })}>Xác nhận xóa</button>
