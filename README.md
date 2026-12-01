@@ -1,24 +1,25 @@
 # FAP Quick View
 
-Chrome Extension MV3 xem thời khóa biểu và lịch thi FAP từ cache trên trình duyệt.
+A Manifest V3 browser extension for viewing FAP class and exam schedules offline.
 
-## Cấu trúc
+## Project structure
 
 ```text
 backend/
-  FapQuickView.API/        ASP.NET Core Web API, controller và appsettings.json
-  FapQuickView.Service/    Cấu hình và validation
+  FapQuickView.API/        ASP.NET Core configuration endpoint and app settings
+  FapQuickView.Service/    Configuration model and validation
+  FapQuickView.Tests/      xUnit API integration and configuration validation tests
   FapQuickView.sln
 frontend/
-  public/manifest.json     Manifest V3
-  src/app/                Entry point popup, service worker và script đọc FAP
-  src/features/schedule/  Popup React, bộ phân tích HTML và quy tắc đồng bộ
-  src/tests/              Test parser và luồng đồng bộ
+  public/manifest.json     Extension manifest
+  src/app/                 Popup entry point, service worker, and FAP content script
+  src/features/schedule/   React popup, HTML parser, and sync rules
+  src/tests/               Parser and sync tests
 ```
 
-## Chạy extension
+## Run the extension
 
-Yêu cầu Node.js 22.12+ và Chrome 120+.
+Requires Node.js 22.12+ and Chrome 120+ or a compatible Chromium browser.
 
 ```powershell
 cd frontend
@@ -26,27 +27,27 @@ npm ci
 npm run build
 ```
 
-1. Mở `chrome://extensions`, bật **Developer mode**, chọn **Load unpacked** và trỏ đến `frontend/dist`.
-2. Đăng nhập FAP trong cùng hồ sơ Chrome, mở popup và bấm **Đồng bộ toàn bộ**. Extension mở một tab FAP để đọc lịch bằng phiên sẵn có.
-3. Mở **Hôm nay**, **Lịch tuần** hoặc **Lịch thi**. Lịch đã tải vẫn xem được khi tắt tab FAP hoặc mất mạng.
+1. Open `chrome://extensions` or `brave://extensions`. Enable **Developer mode**, choose **Load unpacked**, and select `frontend/dist`.
+2. Sign in to FAP in the same browser profile. Open the popup and click **Đồng bộ toàn bộ** (Sync all). The extension opens a FAP tab and reads your schedule using the active session.
+3. Choose **Hôm nay** (Today), **Lịch tuần** (Weekly schedule), or **Lịch thi** (Exams). Saved schedules remain available after you close the FAP tab or go offline.
 
-Extension đọc mốc cuối từ bộ chọn tuần của FAP khi có. Nếu thiếu mốc, lần đầu tải tuần hiện tại và 12 tuần kế tiếp, kể cả tuần trống nằm giữa hai tuần có lịch. Dùng **Tải thêm 12 tuần** để mở rộng phạm vi. **Thử tải phần còn thiếu** tải lại các phạm vi còn lỗi hoặc chưa hoàn thành.
+When FAP provides a last week, the extension syncs through that week. Otherwise, the first sync requests the current week and the next 12 weeks, including any empty weeks in between. Use **Tải thêm 12 tuần** (Load 12 more weeks) to extend the range and **Thử tải phần còn thiếu** (Retry missing data) to retry incomplete requests.
 
-Lịch thi được cập nhật sau khi tải đủ các trang và kỳ truy cập qua liên kết hoặc bộ chọn GET. Tài khoản, lịch học và lịch thi lưu trong `chrome.storage.local`.
+The extension updates the exam schedule after loading all pages and terms available through links or GET filters. Account details and schedules are stored in `chrome.storage.local`.
 
-## Chạy API cấu hình
+## Run the configuration API
 
-Từ thư mục gốc, với .NET 10 SDK.
+Run from the repository root with the .NET 10 SDK.
 
 ```powershell
 dotnet run --project backend/FapQuickView.API
 ```
 
-`GET http://127.0.0.1:5163/api/v1/extension/config` trả `requestTimeoutSeconds` và `minimumSupportedVersion` từ `backend/FapQuickView.API/appsettings.json`. Extension dùng mặc định khi API lỗi hoặc tắt.
+`GET http://127.0.0.1:5163/api/v1/extension/config` returns `requestTimeoutSeconds` and `minimumSupportedVersion` from `backend/FapQuickView.API/appsettings.json`. The extension uses built-in defaults if the API is unavailable.
 
-## Kiểm tra
+## Run tests
 
 ```powershell
 npm --prefix frontend test
-dotnet build backend/FapQuickView.sln
+dotnet test backend/FapQuickView.sln -c Release
 ```

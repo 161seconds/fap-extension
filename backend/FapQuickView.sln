@@ -7,6 +7,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "FapQuickView.API", "FapQuic
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "FapQuickView.Service", "FapQuickView.Service\FapQuickView.Service.csproj", "{7083041D-539B-47F8-8E21-0880FA7DADC8}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "FapQuickView.Tests", "FapQuickView.Tests\FapQuickView.Tests.csproj", "{B8FFA29A-9D9E-4F1C-8546-A37086FECF17}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -41,6 +43,18 @@ Global
 		{7083041D-539B-47F8-8E21-0880FA7DADC8}.Release|x64.Build.0 = Release|Any CPU
 		{7083041D-539B-47F8-8E21-0880FA7DADC8}.Release|x86.ActiveCfg = Release|Any CPU
 		{7083041D-539B-47F8-8E21-0880FA7DADC8}.Release|x86.Build.0 = Release|Any CPU
+		{B8FFA29A-9D9E-4F1C-8546-A37086FECF17}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B8FFA29A-9D9E-4F1C-8546-A37086FECF17}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B8FFA29A-9D9E-4F1C-8546-A37086FECF17}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{B8FFA29A-9D9E-4F1C-8546-A37086FECF17}.Debug|x64.Build.0 = Debug|Any CPU
+		{B8FFA29A-9D9E-4F1C-8546-A37086FECF17}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{B8FFA29A-9D9E-4F1C-8546-A37086FECF17}.Debug|x86.Build.0 = Debug|Any CPU
+		{B8FFA29A-9D9E-4F1C-8546-A37086FECF17}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B8FFA29A-9D9E-4F1C-8546-A37086FECF17}.Release|Any CPU.Build.0 = Release|Any CPU
+		{B8FFA29A-9D9E-4F1C-8546-A37086FECF17}.Release|x64.ActiveCfg = Release|Any CPU
+		{B8FFA29A-9D9E-4F1C-8546-A37086FECF17}.Release|x64.Build.0 = Release|Any CPU
+		{B8FFA29A-9D9E-4F1C-8546-A37086FECF17}.Release|x86.ActiveCfg = Release|Any CPU
+		{B8FFA29A-9D9E-4F1C-8546-A37086FECF17}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

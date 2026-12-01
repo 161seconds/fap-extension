@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
   <ItemGroup>
     <ProjectReference Include="../FapQuickView.Service/FapQuickView.Service.csproj" />
+    <InternalsVisibleTo Include="FapQuickView.Tests" />
   </ItemGroup>
 </Project>
