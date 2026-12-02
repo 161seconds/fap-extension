@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { CALENDAR_ACTIVITY, CALENDAR_KEY, type CalendarActivity, type CalendarConnection } from "../calendar/calendar.ts";
 import {
   addDays, CACHE_KEY, clockVN, EXTENSION_WEEKS, lessonFocus, monday, STATUS_KEY, todayVN, VN,
   type Action, type Cache, type Exam, type Lesson, type SyncStatus, type Timed,
@@ -6,6 +7,7 @@ import {
 
 const views = ["Hôm nay", "Lịch tuần", "Lịch thi"] as const;
 type View = typeof views[number];
+type CalendarView = Pick<CalendarConnection, "accountId" | "updatedAt" | "error"> & { connected: boolean };
 const dayLabel = new Intl.DateTimeFormat("vi-VN", { weekday: "long", timeZone: "UTC" });
 const shortDayLabel = new Intl.DateTimeFormat("vi-VN", { weekday: "short", timeZone: "UTC" });
 const timestamp = new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeStyle: "short", timeZone: VN });
@@ -95,6 +97,8 @@ function ScopeNotice({ cache, scope, updatedAt, latest }: {
 export function SchedulePopup() {
   const [cache, setCache] = useState<Cache>();
   const [status, setStatus] = useState<SyncStatus>();
+  const [calendar, setCalendar] = useState<CalendarView>();
+  const [calendarActivity, setCalendarActivity] = useState<CalendarActivity>();
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
   const [message, setMessage] = useState("");
@@ -112,12 +116,17 @@ export function SchedulePopup() {
       const requested = ++revision;
       try {
         const [local, session] = await Promise.all([
-          chrome.storage.local.get<{ [CACHE_KEY]?: Cache }>([CACHE_KEY]),
-          chrome.storage.session.get<{ [STATUS_KEY]?: SyncStatus }>([STATUS_KEY]),
+          chrome.storage.local.get<{ [CACHE_KEY]?: Cache; [CALENDAR_KEY]?: CalendarConnection }>([CACHE_KEY, CALENDAR_KEY]),
+          chrome.storage.session.get<{ [STATUS_KEY]?: SyncStatus; [CALENDAR_ACTIVITY]?: CalendarActivity }>([STATUS_KEY, CALENDAR_ACTIVITY]),
         ]);
         if (closed || requested !== revision) return;
         setCache(local[CACHE_KEY]);
         setStatus(session[STATUS_KEY]);
+        const link = local[CALENDAR_KEY];
+        setCalendar(link && {
+          accountId: link.accountId, connected: Boolean(link.refreshToken), updatedAt: link.updatedAt, error: link.error,
+        });
+        setCalendarActivity(session[CALENDAR_ACTIVITY]);
       } catch {
         if (!closed) setMessage("Không đọc được bộ nhớ Chrome.");
       } finally {
@@ -125,7 +134,8 @@ export function SchedulePopup() {
       }
     }
     const changed: Parameters<typeof chrome.storage.onChanged.addListener>[0] = (changes, area) => {
-      if ((area === "local" && CACHE_KEY in changes) || (area === "session" && STATUS_KEY in changes)) void refresh();
+      if ((area === "local" && (CACHE_KEY in changes || CALENDAR_KEY in changes))
+        || (area === "session" && (STATUS_KEY in changes || CALENDAR_ACTIVITY in changes))) void refresh();
     };
     chrome.storage.onChanged.addListener(changed);
     void refresh();
@@ -163,7 +173,8 @@ export function SchedulePopup() {
   const ranges = cache && weekRanges(cache);
   const complete = report?.hasEnd && report.first === thisWeek && !pending.length;
   const latest = cache && [...Object.values(cache.weeks).map(value => value.updatedAt), cache.exams?.updatedAt ?? ""].sort().at(-1);
-  const syncDisabled = loading || sending || busy || status?.kind === "switch";
+  const syncDisabled = loading || sending || busy || Boolean(calendarActivity) || status?.kind === "switch";
+  const google = calendar?.accountId === cache?.account.id ? calendar : undefined;
 
   const dayWeek = cache?.weeks[monday(day)];
   const dayItems = dayWeek?.items.filter(item => item.date === day) ?? [];
@@ -324,6 +335,33 @@ export function SchedulePopup() {
             </div>
           </div>
         )}
+        <details className="calendar-settings">
+          <summary>
+            Google Calendar
+            {calendarActivity && <span>{calendarActivity.kind === "connecting" ? "Đang kết nối" : "Đang đồng bộ"}</span>}
+            {!calendarActivity && google?.error && <span>Cần kiểm tra</span>}
+            {!calendarActivity && google?.connected && !google.error && <span>Đã kết nối</span>}
+          </summary>
+          <div className="calendar-content">
+            {!cache && <p>Đồng bộ FAP để kết nối lịch Google.</p>}
+            {cache && !google?.connected && <p>Đưa lịch học và lịch thi vào một lịch Google riêng.</p>}
+            {google?.connected && google.updatedAt && <p>Cập nhật {timestamp.format(new Date(google.updatedAt))}</p>}
+            {calendarActivity?.kind === "syncing" && <p role="status">Đã xử lý {calendarActivity.changes} thay đổi.</p>}
+            {google?.error && <p className="notice warning" role="status">{google.error}</p>}
+            <div className="actions">
+              {google?.connected ? (
+                <>
+                  <button disabled={syncDisabled} onClick={() => void send({ type: "calendar-sync" })}>Đồng bộ Calendar</button>
+                  <button disabled={syncDisabled} onClick={() => void send({ type: "calendar-disconnect" })}>Ngắt kết nối</button>
+                </>
+              ) : (
+                <button className="primary" disabled={!cache || syncDisabled} onClick={() => void send({ type: "calendar-connect" })}>
+                  Kết nối Google
+                </button>
+              )}
+            </div>
+          </div>
+        </details>
       </footer>
     </div>
   );

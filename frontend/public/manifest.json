@@ -13,6 +13,6 @@
     "service_worker": "background.js",
     "type": "module"
   },
-  "permissions": ["storage", "scripting"],
-  "host_permissions": ["https://fap.fpt.edu.vn/*", "http://127.0.0.1/*"]
+  "permissions": ["storage", "scripting", "identity"],
+  "host_permissions": ["https://fap.fpt.edu.vn/*", "http://127.0.0.1/*", "https://www.googleapis.com/*"]
 }

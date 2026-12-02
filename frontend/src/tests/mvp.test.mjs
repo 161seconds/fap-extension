@@ -110,7 +110,7 @@ test("đồng bộ từng phạm vi, thử lại, giữ cache khi hết phiên v
       setAccessLevel: async () => {},
       get: async keys => Object.fromEntries([keys].flat().map(key => [key, structuredClone(data[key])])),
       set: async values => { Object.assign(data, structuredClone(values)); },
-      remove: async key => { delete data[key]; },
+      remove: async keys => { for (const key of [keys].flat()) delete data[key]; },
     };
   }
   const local = storage();

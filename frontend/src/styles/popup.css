@@ -174,3 +174,7 @@ progress { display: block; width: 100%; height: 6px; margin-top: 5px; accent-col
 .clear-button:hover:enabled { background: #f8e9ea; color: #a52032; }
 .footer details { color: var(--muted); font-size: 11px; }
 .footer ul { margin: 4px 0; padding-left: 18px; }
+.footer .calendar-settings { padding: 7px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.calendar-settings summary { color: var(--ink); font-weight: 650; }
+.calendar-settings summary span { float: right; color: var(--accent); font-weight: 500; }
+.calendar-content { display: grid; gap: 6px; margin-top: 7px; }

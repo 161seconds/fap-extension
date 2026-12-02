@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "build": "tsc --noEmit && vite build && vite build --mode reader",
-    "test": "node --experimental-strip-types --disable-warning=ExperimentalWarning --test src/tests/mvp.test.mjs"
+    "test": "node --experimental-strip-types --disable-warning=ExperimentalWarning --test src/tests/mvp.test.mjs src/tests/calendar.test.mjs"
   },
   "dependencies": {
     "react": "^19.2.0",

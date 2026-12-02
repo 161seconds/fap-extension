@@ -1,4 +1,5 @@
 import { FapError } from "../features/schedule/fap.ts";
+import { CALENDAR_ACTIVITY, CALENDAR_KEY, runCalendar, type CalendarActivity } from "../features/calendar/calendar.ts";
 import {
   CACHE_KEY, FAP, FAP_EXAMS, FAP_LOGIN, FAP_WEEK, STATUS_KEY, planSync, sortByTime, todayVN,
   type Action, type Cache, type Exam, type Lesson, type SyncStatus,
@@ -19,10 +20,14 @@ function publish(status?: SyncStatus) {
 
 const ready = (async () => {
   await chrome.storage.local.setAccessLevel({ accessLevel: "TRUSTED_CONTEXTS" });
-  const { [STATUS_KEY]: status } = await chrome.storage.session.get<{ [STATUS_KEY]?: SyncStatus }>([STATUS_KEY]);
+  const { [STATUS_KEY]: status, [CALENDAR_ACTIVITY]: calendarActivity } = await chrome.storage.session.get<{
+    [STATUS_KEY]?: SyncStatus;
+    [CALENDAR_ACTIVITY]?: CalendarActivity;
+  }>([STATUS_KEY, CALENDAR_ACTIVITY]);
   if (status?.kind === "running") {
     await publish({ kind: "error", message: "Đồng bộ bị gián đoạn. Có thể thử lại phần chưa tải." });
   }
+  if (calendarActivity) await chrome.storage.session.remove(CALENDAR_ACTIVITY);
 })();
 
 async function extensionConfig(signal: AbortSignal) {
@@ -127,6 +132,8 @@ async function synchronize(run: Run, command: Start) {
     ];
 
     signal.throwIfAborted();
+    if (saved && saved.account.id !== account.id) await chrome.storage.local.remove(CALENDAR_KEY);
+    signal.throwIfAborted();
     await chrome.storage.local.set({ [CACHE_KEY]: cache });
     for (const [done, scope] of scopes.entries()) {
       signal.throwIfAborted();
@@ -150,6 +157,7 @@ async function synchronize(run: Run, command: Start) {
       signal.throwIfAborted();
       await chrome.storage.local.set({ [CACHE_KEY]: cache });
     }
+    return cache;
   } catch (error) {
     if (signal.aborted) return;
     if (error instanceof FapError && error.code === "login") {
@@ -180,7 +188,7 @@ function clear() {
   clearing = (async () => {
     if (run?.tabId !== undefined && !run.loginTab) await chrome.tabs.remove(run.tabId).catch(() => {});
     await run?.done;
-    await chrome.storage.local.remove(CACHE_KEY);
+    await chrome.storage.local.remove([CACHE_KEY, CALENDAR_KEY]);
     await publish();
   })().finally(() => { clearing = undefined; });
   return clearing;
@@ -198,7 +206,13 @@ async function dispatch(action: Action) {
   } else {
     const run: Run = { controller: new AbortController(), done: Promise.resolve() };
     active = run;
-    run.done = synchronize(run, action)
+    run.done = (async () => {
+      const cache = action.type === "start"
+        ? await synchronize(run, action)
+        : (await chrome.storage.local.get<{ [CACHE_KEY]?: Cache }>([CACHE_KEY]))[CACHE_KEY];
+      run.controller.signal.throwIfAborted();
+      await runCalendar(cache, action.type === "start" ? "after-fap" : action.type, run.controller.signal);
+    })()
       .catch(() => {})
       .finally(() => { active = undefined; });
   }

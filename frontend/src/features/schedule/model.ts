@@ -33,11 +33,14 @@ export type SyncStatus =
   | { kind: "switch"; account: Account; mode: SyncMode }
   | { kind: "login" | "error"; message: string };
 
+export type CalendarAction = { type: "calendar-connect" | "calendar-sync" | "calendar-disconnect" };
+
 export type Action =
   | { type: "start"; mode: SyncMode; confirmId?: string }
   | { type: "clear" }
   | { type: "dismiss" }
-  | { type: "status" };
+  | { type: "status" }
+  | CalendarAction;
 
 const dateInVietnam = new Intl.DateTimeFormat("sv-SE", { timeZone: VN });
 const timeInVietnam = new Intl.DateTimeFormat("en-GB", {

@@ -1,4 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <UserSecretsId>FapQuickView.GoogleCalendar</UserSecretsId>
+  </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../FapQuickView.Service/FapQuickView.Service.csproj" />
     <InternalsVisibleTo Include="FapQuickView.Tests" />
