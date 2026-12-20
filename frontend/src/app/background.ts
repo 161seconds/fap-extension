@@ -1,3 +1,6 @@
+import {
+  ACADEMIC_KINDS, isAcademicKind, type AcademicItem, type AcademicKind, type AcademicPage,
+} from "../features/academic/model.ts";
 import { FapError } from "../features/schedule/fap.ts";
 import { CALENDAR_ACTIVITY, CALENDAR_KEY, runCalendar, type CalendarActivity } from "../features/calendar/calendar.ts";
 import {
@@ -98,6 +101,26 @@ async function loadExams(id: number, accountId: string, today: string, timeoutMs
   return [...items.values()].sort(sortByTime);
 }
 
+async function loadAcademic(id: number, kind: AcademicKind, accountId: string, timeoutMs: number, signal: AbortSignal) {
+  function loadPage(termId?: string, courseId?: string) {
+    signal.throwIfAborted();
+    return ask<AcademicPage>(id, { type: "academic", kind, termId, courseId, accountId, timeoutMs });
+  }
+  const first = await loadPage();
+  if (!first.terms.length) return [{ tables: first.tables, empty: first.empty }];
+
+  const items: AcademicItem[] = [];
+  for (const term of first.terms) {
+    const termPage = first.termId === term.id ? first : await loadPage(term.id);
+    if (!termPage.courses.length) items.push({ term, tables: termPage.tables, empty: termPage.empty });
+    for (const course of termPage.courses) {
+      const page = termPage.courseId === course.id ? termPage : await loadPage(term.id, course.id);
+      items.push({ term, course, tables: page.tables, empty: page.empty });
+    }
+  }
+  return items;
+}
+
 async function synchronize(run: Run, command: Start) {
   const signal = run.controller.signal;
   let status: SyncStatus | undefined;
@@ -125,7 +148,7 @@ async function synchronize(run: Run, command: Start) {
     const cache: Cache = saved?.account.id === account.id ? { ...saved, account } : { account, weeks: {} };
     const today = todayVN();
     const report = cache.report = planSync(cache, today, last, command.mode);
-    const priority = [report.first, "exams"];
+    const priority = [report.first, "exams", ...ACADEMIC_KINDS];
     const scopes = [
       ...priority.filter(scope => Object.hasOwn(report.pending, scope)),
       ...Object.keys(report.pending).filter(scope => !priority.includes(scope)).sort(),
@@ -143,6 +166,11 @@ async function synchronize(run: Run, command: Start) {
           const items = await loadExams(id, account.id, today, timeoutMs, signal);
           signal.throwIfAborted();
           cache.exams = { items, updatedAt: new Date().toISOString() };
+        } else if (isAcademicKind(scope)) {
+          // shortcut: Retry the whole report; checkpoint by course if replay becomes slow.
+          const items = await loadAcademic(id, scope, account.id, timeoutMs, signal);
+          signal.throwIfAborted();
+          cache.academic = { ...cache.academic, [scope]: { items, updatedAt: new Date().toISOString() } };
         } else {
           const items = await ask<Lesson[]>(id, { type: "week", week: scope, accountId: account.id, timeoutMs });
           signal.throwIfAborted();

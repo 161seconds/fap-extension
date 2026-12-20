@@ -14,8 +14,8 @@ export class FapError extends Error {
   }
 }
 
-const text = (node?: Element | null) => node?.textContent?.replace(/\s+/g, " ").trim() ?? "";
-const normalize = (value: string) => value.toLowerCase().normalize("NFD").replace(/\p{Diacritic}/gu, "")
+export const text = (node?: Element | null) => node?.textContent?.replace(/\s+/g, " ").trim() ?? "";
+export const normalize = (value: string) => value.toLowerCase().normalize("NFD").replace(/\p{Diacritic}/gu, "")
   .replace(/đ/g, "d").replace(/[^a-z0-9]+/g, " ").trim();
 const optional = (value: string) => /^[\s–—-]*$/.test(value) ? undefined : value;
 const emptyWeek = /^(?:(?:hien(?: tai)? |tuan nay )?(?:khong co|khong tim thay|chua co) (?:du lieu )?(?:lich hoc|thoi khoa bieu|lop hoc|tiet hoc)|no (?:classes|lessons|timetable))\b/;

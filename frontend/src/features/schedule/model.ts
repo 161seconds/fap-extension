@@ -1,3 +1,5 @@
+import { ACADEMIC_KINDS, type AcademicItem, type AcademicKind } from "../academic/model.ts";
+
 export const FAP = "https://fap.fpt.edu.vn";
 export const FAP_WEEK = "/WeeklyTimetable";
 export const FAP_EXAMS = "/ExamSchedule";
@@ -24,6 +26,7 @@ export type Cache = {
   account: Account;
   weeks: Record<string, Saved<Lesson>>;
   exams?: Saved<Exam>;
+  academic?: Partial<Record<AcademicKind, Saved<AcademicItem>>>;
   report?: Report;
 };
 
@@ -114,5 +117,6 @@ export function planSync(cache: Cache, today: string, lastFromFap: string | unde
     pending[week] = "";
   }
   if (!extending) pending.exams = "";
+  if (mode !== "extend") for (const kind of ACADEMIC_KINDS) pending[kind] = "";
   return { first, last, hasEnd, pending };
 }

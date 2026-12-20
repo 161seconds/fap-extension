@@ -2,12 +2,22 @@
   "manifest_version": 3,
   "name": "FAP Quick View",
   "version": "0.3.0",
-  "description": "Xem thời khóa biểu và lịch thi FAP đã đồng bộ, kể cả khi ngoại tuyến.",
+  "description": "Xem lịch học, lịch thi, điểm danh và bảng điểm FAP, kể cả khi ngoại tuyến.",
   "minimum_chrome_version": "120",
   "incognito": "not_allowed",
+  "icons": {
+    "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
   "action": {
     "default_title": "FAP Quick View",
-    "default_popup": "index.html"
+    "default_popup": "index.html",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "32": "icons/icon-32.png"
+    }
   },
   "background": {
     "service_worker": "background.js",

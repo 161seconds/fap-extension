@@ -1,6 +1,6 @@
 # FAP Quick View
 
-A Manifest V3 browser extension for viewing FAP class and exam schedules offline.
+A Manifest V3 browser extension for viewing FAP class schedules, exams, attendance, grades, and transcripts offline.
 
 ## Project structure
 
@@ -30,11 +30,11 @@ npm run build
 
 1. Open `chrome://extensions` or `brave://extensions`. Enable **Developer mode**, choose **Load unpacked**, and select `frontend/dist`.
 2. Sign in to FAP in the same browser profile. Open the popup and click **Đồng bộ toàn bộ** (Sync all). The extension opens a FAP tab and reads your schedule using the active session.
-3. Choose **Hôm nay** (Today), **Lịch tuần** (Weekly schedule), or **Lịch thi** (Exams). Saved schedules remain available after you close the FAP tab or go offline.
+3. Choose **Hôm nay** (Today), **Lịch tuần** (Weekly schedule), **Lịch thi** (Exams), or **Báo cáo** (Academic reports). The latter shows attendance, detailed grades, and the transcript. Pick a term and course for attendance or detailed grades. Saved data remains available after you close the FAP tab or go offline.
 
 When FAP provides a last week, the extension syncs through that week. Otherwise, the first sync requests the current week and the next 12 weeks, including any empty weeks in between. Use **Tải thêm 12 tuần** (Load 12 more weeks) to extend the range and **Thử tải phần còn thiếu** (Retry missing data) to retry incomplete requests.
 
-The extension updates the exam schedule after loading all pages and terms available through links or GET filters. Account details and schedules are stored in `chrome.storage.local`.
+The extension updates the exam schedule after loading all pages and terms available through links or GET filters. Academic reports replace the previous snapshot after all available terms and courses are loaded. Account details, schedules, and academic reports are stored in `chrome.storage.local`.
 
 ## Sync with Google Calendar
 

@@ -31,7 +31,10 @@ button {
 }
 button:hover:enabled { background: #ebf2e8; }
 button:disabled { opacity: .55; cursor: default; }
-button:focus-visible, summary:focus-visible { outline: 2px solid #247454; outline-offset: -2px; }
+button:focus-visible, summary:focus-visible, select:focus-visible, .report-table:focus-visible {
+  outline: 2px solid #247454;
+  outline-offset: -2px;
+}
 .primary { background: var(--lime); border-color: #bedfa0; color: #173a2b; font-weight: 700; }
 .primary:hover:enabled { background: #c4ea94; }
 .destructive { color: #a52032; }
@@ -71,7 +74,7 @@ button:focus-visible, summary:focus-visible { outline: 2px solid #247454; outlin
 
 .navigation {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 3px;
   padding: 3px;
   border: 1px solid #dce6da;
@@ -99,6 +102,26 @@ main { max-height: 350px; overflow-y: auto; scrollbar-width: thin; scrollbar-col
 .arrow { width: 30px; padding-inline: 0; font-size: 18px; line-height: 1; }
 .scope-note { margin-bottom: 6px; }
 .empty { padding: 18px 10px; border: 1px dashed var(--line); border-radius: 11px; background: var(--surface); color: var(--muted); text-align: center; }
+
+.academic-filters { display: grid; grid-template-columns: 1fr 2fr; gap: 8px; }
+.report-select { display: grid; gap: 3px; min-width: 0; margin-bottom: 8px; color: var(--muted); font-size: 11px; }
+.report-select select {
+  min-width: 0;
+  min-height: 32px;
+  padding: 4px 6px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
+}
+.report-table { overflow-x: auto; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); }
+.report-table + .report-table { margin-top: 8px; }
+.report-table table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.report-table caption { padding: 8px; text-align: left; font-weight: 650; }
+.report-table td, .report-table th { padding: 6px 8px; border: 1px solid var(--line); text-align: left; }
+.report-table th { background: #eef3eb; }
 
 .focus {
   display: grid;

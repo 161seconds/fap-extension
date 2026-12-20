@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { JSDOM } from "jsdom";
+import { readAcademicPage } from "../features/academic/fap.ts";
+import { ACADEMIC_KINDS } from "../features/academic/model.ts";
 import {
   assertFapPage, examUrl, otherExamPages, publishedLastWeek, readAccount, readExams, readWeek,
 } from "../features/schedule/fap.ts";
@@ -69,18 +71,47 @@ test("lịch thi dùng tiêu đề cột, giữ buổi thiếu giờ và theo tr
   assert.throws(() => readExams(parse("<h1>Exam schedule</h1>"), "2026-12-01"), { code: "load" });
 });
 
+test("báo cáo giữ ô gộp, điểm trống và các bảng riêng của bảng điểm", () => {
+  const filters = kind => `
+    <select id="${kind}-report-term"><option value="t1">Fall</option><option value="t2" selected>Spring</option></select>
+    <select id="${kind}-report-course"><option value="">Chọn lớp</option><option value="c2" selected>PRN212</option></select>`;
+  const grades = parse(`${filters("grade")}
+    <table class="student-mark-sheet"><thead><tr><th>Nhóm</th><th>Điểm</th></tr></thead>
+    <tbody><tr><td rowspan="2">Quiz</td><td>0</td></tr><tr><td></td></tr></tbody>
+    <tfoot><tr><th colspan="2">Chưa tổng kết</th></tr></tfoot></table>`);
+  const grade = readAcademicPage(grades, "grades", { termId: "t2", courseId: "c2" });
+  assert.deepEqual(grade.terms.map(term => term.label), ["Fall", "Spring"]);
+  assert.deepEqual(grade.courses, [{ id: "c2", label: "PRN212" }]);
+  assert.equal(grade.tables[0].bodies[0][0][0].rowSpan, 2);
+  assert.equal(grade.tables[0].bodies[0][0][1].text, "0");
+  assert.equal(grade.tables[0].bodies[0][1][0].text, "");
+  assert.equal(grade.tables[0].foot[0][0].colSpan, 2);
+  assert.throws(() => readAcademicPage(grades, "grades", { termId: "t1" }), { code: "load" });
+
+  const attendance = parse(`${filters("attendance")}<div class="alert">No attendance data available.</div>`);
+  assert.equal(readAcademicPage(attendance, "attendance", { courseId: "c2" }).empty, "No attendance data available.");
+  assert.throws(() => readAcademicPage(parse(filters("attendance")), "attendance", { courseId: "c2" }), { code: "load" });
+
+  const sheet = (heading, mark) => `<table class="fap-sheet">
+    <caption>${heading}</caption><thead><tr><th>Subject</th><th>Grade</th></tr></thead>
+    <tbody><tr><td>PRN212</td><td>${mark}</td></tr></tbody></table>`;
+  const transcript = readAcademicPage(parse(sheet("Curriculum", "8.5") + sheet("Outside curriculum", "7.0")), "transcript");
+  assert.deepEqual(transcript.tables.map(table => table.title), ["Curriculum", "Outside curriculum"]);
+  assert.equal(transcript.tables[1].bodies[0][0][1].text, "7.0");
+});
+
 test("kế hoạch quét tiếp qua tuần trống và chỉ thử lại phạm vi còn thiếu", () => {
   const cache = { account: accountA, weeks: {} };
   const report = planSync(cache, "2026-12-01", undefined, "all");
   assert.equal(report.first, "2026-11-30");
   assert.equal(report.hasEnd, false);
-  assert.equal(Object.keys(report.pending).length, 14);
+  assert.equal(Object.keys(report.pending).length, 17);
   cache.report = { ...report, pending: { "2026-12-07": "Lỗi tải" } };
   assert.deepEqual(planSync(cache, "2026-12-01", undefined, "retry").pending, cache.report.pending);
   assert.equal(planSync(cache, "2026-12-01", undefined, "extend").last, addDays(report.last, 84));
   const bounded = planSync(cache, "2026-12-01", "2026-12-14", "all");
   assert.equal(bounded.hasEnd, true);
-  assert.deepEqual(Object.keys(bounded.pending), ["2026-11-30", "2026-12-07", "2026-12-14", "exams"]);
+  assert.deepEqual(Object.keys(bounded.pending), ["2026-11-30", "2026-12-07", "2026-12-14", "exams", ...ACADEMIC_KINDS]);
 });
 
 test("đồng bộ từng phạm vi, thử lại, giữ cache khi hết phiên và loại kết quả đến muộn", async () => {
@@ -91,6 +122,7 @@ test("đồng bộ từng phạm vi, thử lại, giữ cache khi hết phiên v
   const popupUrl = "chrome-extension://fap-test/index.html";
   const previousWeek = { updatedAt: "2026-01-01T00:00:00Z", items: [{ date: next, subject: "Lịch cũ", slot: 1 }] };
   const previousExams = { updatedAt: previousWeek.updatedAt, items: [{ date: today, subject: "Lịch thi cũ" }] };
+  const previousAttendance = { updatedAt: previousWeek.updatedAt, items: [{ tables: [], empty: "Bản lưu cũ" }] };
   const ok = value => ({ ok: true, value });
   const failed = { ok: false, code: "load", message: "FAP đang hiển thị trang chờ." };
   const listeners = [];
@@ -115,7 +147,9 @@ test("đồng bộ từng phạm vi, thử lại, giữ cache khi hết phiên v
   }
   const local = storage();
   const session = storage();
-  await local.set({ [CACHE_KEY]: { account, weeks: { [next]: previousWeek }, exams: previousExams } });
+  await local.set({ [CACHE_KEY]: {
+    account, weeks: { [next]: previousWeek }, exams: previousExams, academic: { attendance: previousAttendance },
+  } });
 
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async (url, options) => {
@@ -138,7 +172,8 @@ test("đồng bộ từng phạm vi, thử lại, giữ cache khi hết phiên v
       update: async (_, { url }) => { tabUrls.push(url); },
       remove: async () => {},
       sendMessage: async (_, request) => {
-        requests.push(request.type === "week" ? request.week : request.type);
+        requests.push(request.type === "academic" ? [request.kind, request.termId, request.courseId].filter(Boolean).join("/")
+          : request.type === "week" ? request.week : request.type);
         if (request.type === "inspect") {
           if (expired) return { ok: false, code: "login", message: "Phiên FAP đã hết hạn." };
           return ok({ account, last });
@@ -152,6 +187,14 @@ test("đồng bộ từng phạm vi, thử lại, giữ cache khi hết phiên v
             links: request.url === second ? [] : [second],
             items: [{ date: today, subject: request.url === second ? "EXAM2" : "EXAM1" }],
           });
+        }
+        if (request.type === "academic") {
+          if (request.kind === "transcript") return ok({ terms: [], courses: [], tables: [] });
+          const termId = request.termId ?? "t1";
+          if (request.kind === "attendance" && termId === "t2" && failScopes) return failed;
+          const terms = [{ id: "t1", label: "Fall" }, { id: "t2", label: "Spring" }];
+          const courses = (termId === "t1" ? ["PRN212", "SWT301"] : ["MAS291"]).map(id => ({ id, label: id }));
+          return ok({ termId, courseId: request.courseId ?? courses[0].id, terms, courses, tables: [] });
         }
         if (request.week === next && failScopes) return failed;
         const result = ok(request.week === next ? [] : [{ date: request.week, subject: account.id, slot: 1 }]);
@@ -180,14 +223,18 @@ test("đồng bộ từng phạm vi, thử lại, giữ cache khi hết phiên v
     await until(() => saved()?.weeks[last] && idle());
     assert.deepEqual(saved().weeks[next], previousWeek);
     assert.deepEqual(saved().exams, previousExams);
-    assert.deepEqual(Object.keys(saved().report.pending).sort(), [next, "exams"]);
+    assert.deepEqual(saved().academic.attendance, previousAttendance);
+    assert.equal(saved().academic.grades.items.length, 3);
+    assert.equal(saved().academic.transcript.items.length, 1);
+    assert.deepEqual(Object.keys(saved().report.pending).sort(), [next, "attendance", "exams"]);
     assert.equal(backendRequests, 1);
 
     failScopes = false;
     requests.length = 0;
     assert.equal((await send({ type: "start", mode: "retry" })).ok, true);
     await until(() => saved()?.exams.items.length === 2 && idle());
-    assert.deepEqual(requests, ["inspect", "exam", "exam", next]);
+    assert.deepEqual(requests, ["inspect", "exam", "exam", "attendance", "attendance/t1/SWT301", "attendance/t2", next]);
+    assert.deepEqual(saved().academic.attendance.items.map(item => item.course.id), ["PRN212", "SWT301", "MAS291"]);
     assert.deepEqual(saved().weeks[next].items, []);
     assert.deepEqual(saved().report.pending, {});
 
@@ -209,6 +256,7 @@ test("đồng bộ từng phạm vi, thử lại, giữ cache khi hết phiên v
     await until(() => releaseWeek);
     assert.equal(saved().account.id, accountB.id);
     assert.deepEqual(saved().weeks, {});
+    assert.equal(saved().academic, undefined);
     assert.equal((await send({ type: "start", mode: "all" })).ok, false);
 
     const clearing = send({ type: "clear" });

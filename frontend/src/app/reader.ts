@@ -1,3 +1,5 @@
+import { readAcademicPage } from "../features/academic/fap.ts";
+import { ACADEMIC_REPORTS, isAcademicKind, type AcademicKind, type AcademicSelection } from "../features/academic/model.ts";
 import {
   assertFapPage, displayedWeek, examUrl, expectAccount, FapError, isLogin, otherExamPages,
   publishedLastWeek, readAccount, readExams, readWeek,
@@ -8,7 +10,8 @@ type RequestOptions = { accountId: string; timeoutMs: number };
 export type ReaderCommand =
   | { type: "inspect" }
   | ({ type: "week"; week: string } & RequestOptions)
-  | ({ type: "exam"; url: string; today: string } & RequestOptions);
+  | ({ type: "exam"; url: string; today: string } & RequestOptions)
+  | ({ type: "academic"; kind: AcademicKind } & AcademicSelection & RequestOptions);
 
 export type ReaderReply<T> =
   | { ok: true; value: T }
@@ -46,6 +49,24 @@ async function read(command: ReaderCommand) {
 
   expectAccount(document, command.accountId);
   const signal = AbortSignal.timeout(command.timeoutMs);
+  if (command.type === "academic") {
+    if (!isAcademicKind(command.kind)) throw new FapError("load", "Không nhận diện được loại báo cáo FAP.");
+    const { path, filters } = ACADEMIC_REPORTS[command.kind];
+    const { termId, courseId } = command;
+    if ((!filters && (termId || courseId)) || (courseId && !termId)) {
+      throw new FapError("load", "Bộ lọc báo cáo FAP không hợp lệ.");
+    }
+    const target = new URL(path, FAP);
+    if (termId) target.searchParams.set("termId", termId);
+    if (courseId) target.searchParams.set("courseId", courseId);
+    const { doc, url } = await load(target, signal);
+    if (url.pathname.replace(/\/$/, "").toLowerCase() !== path.toLowerCase()) {
+      throw new FapError("load", "FAP trả về trang báo cáo ngoài dự kiến.");
+    }
+    expectAccount(doc, command.accountId);
+    return readAcademicPage(doc, command.kind, { termId, courseId });
+  }
+
   if (command.type === "exam") {
     const page = await load(examUrl(command.url), signal);
     const url = examUrl(page.url.href);

@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { AcademicPanel } from "../academic/AcademicPanel.tsx";
+import { ACADEMIC_KINDS, ACADEMIC_REPORTS, isAcademicKind, type AcademicKind } from "../academic/model.ts";
 import { CALENDAR_ACTIVITY, CALENDAR_KEY, type CalendarActivity, type CalendarConnection } from "../calendar/calendar.ts";
 import {
   addDays, CACHE_KEY, clockVN, EXTENSION_WEEKS, lessonFocus, monday, STATUS_KEY, todayVN, VN,
   type Action, type Cache, type Exam, type Lesson, type SyncStatus, type Timed,
 } from "./model.ts";
 
-const views = ["Hôm nay", "Lịch tuần", "Lịch thi"] as const;
+const views = ["Hôm nay", "Lịch tuần", "Lịch thi", "Báo cáo"] as const;
 type View = typeof views[number];
 type CalendarView = Pick<CalendarConnection, "accountId" | "updatedAt" | "error"> & { connected: boolean };
 const dayLabel = new Intl.DateTimeFormat("vi-VN", { weekday: "long", timeZone: "UTC" });
@@ -16,7 +18,10 @@ const fullDate = (day: string) => `${shortDate(day)}/${day.slice(0, 4)}`;
 const rangeLabel = (from: string, to: string) =>
   `${from.slice(0, 4) === to.slice(0, 4) ? shortDate(from) : fullDate(from)} – ${fullDate(to)}`;
 const weekLabel = (week: string) => rangeLabel(week, addDays(week, 6));
-const scopeLabel = (scope: string) => scope === "exams" ? "Lịch thi" : `Tuần ${weekLabel(scope)}`;
+function scopeLabel(scope: string) {
+  if (scope === "exams") return "Lịch thi";
+  return isAcademicKind(scope) ? ACADEMIC_REPORTS[scope].label : `Tuần ${weekLabel(scope)}`;
+}
 
 function weekRanges(cache: Cache) {
   const ranges: { first: string; last: string }[] = [];
@@ -104,6 +109,7 @@ export function SchedulePopup() {
   const [message, setMessage] = useState("");
   const [confirmClear, setConfirmClear] = useState(false);
   const [view, setView] = useState<View>("Hôm nay");
+  const [academicKind, setAcademicKind] = useState<AcademicKind>("attendance");
   const [tomorrow, setTomorrow] = useState(false);
   const [selectedWeek, setSelectedWeek] = useState<string>();
   const [now, setNow] = useState(() => new Date());
@@ -171,8 +177,13 @@ export function SchedulePopup() {
   const pending = Object.entries(report?.pending ?? {});
   const failures = pending.filter(([, error]) => error);
   const ranges = cache && weekRanges(cache);
-  const complete = report?.hasEnd && report.first === thisWeek && !pending.length;
-  const latest = cache && [...Object.values(cache.weeks).map(value => value.updatedAt), cache.exams?.updatedAt ?? ""].sort().at(-1);
+  const complete = report?.hasEnd && report.first === thisWeek && !pending.length
+    && ACADEMIC_KINDS.every(kind => cache?.academic?.[kind]);
+  const latest = cache && [
+    ...Object.values(cache.weeks).map(value => value.updatedAt),
+    ...Object.values(cache.academic ?? {}).map(value => value.updatedAt),
+    cache.exams?.updatedAt ?? "",
+  ].sort().at(-1);
   const syncDisabled = loading || sending || busy || Boolean(calendarActivity) || status?.kind === "switch";
   const google = calendar?.accountId === cache?.account.id ? calendar : undefined;
 
@@ -181,10 +192,11 @@ export function SchedulePopup() {
   const focus = lessonFocus(dayItems, day, clockVN(now));
   const weekData = cache?.weeks[week];
   const examItems = cache?.exams?.items.filter(item => item.date >= today) ?? [];
+  const academic = cache?.academic?.[academicKind];
   const account = cache?.account;
   const accountLabel = account && (account.name === account.id ? account.id : `${account.name} · ${account.id}`);
 
-  useEffect(() => { scroller.current?.scrollTo(0, 0); }, [view, day, week]);
+  useEffect(() => { scroller.current?.scrollTo(0, 0); }, [view, day, week, academicKind]);
 
   return (
     <div className="shell">
@@ -214,7 +226,7 @@ export function SchedulePopup() {
 
       {status?.kind === "switch" && (
         <div className="notice warning" role="status">
-          <p>Chuyển sang {status.account.name} · {status.account.id}? Lịch đã lưu của tài khoản hiện tại sẽ bị xóa.</p>
+          <p>Chuyển sang {status.account.name} · {status.account.id}? Dữ liệu đã lưu của tài khoản hiện tại sẽ bị xóa.</p>
           <div className="actions">
             <button className="primary" disabled={sending} onClick={() => void send({
               type: "start", mode: status.mode, confirmId: status.account.id,
@@ -224,7 +236,7 @@ export function SchedulePopup() {
         </div>
       )}
 
-      <nav aria-label="Chế độ xem lịch" className="navigation">
+      <nav aria-label="Chế độ xem FAP" className="navigation">
         {views.map(tab => (
           <button key={tab} aria-pressed={view === tab} onClick={() => {
             setView(tab);
@@ -234,7 +246,7 @@ export function SchedulePopup() {
       </nav>
 
       <main ref={scroller}>
-        {loading && <p className="empty">Đang đọc lịch đã lưu…</p>}
+        {loading && <p className="empty">Đang đọc dữ liệu đã lưu…</p>}
         {!loading && view === "Hôm nay" && (
           <section aria-labelledby="day-heading">
             <div className="section-row">
@@ -299,6 +311,22 @@ export function SchedulePopup() {
             {cache?.exams && (examItems.length ? <Exams items={examItems} /> : <p className="empty">Không có lịch thi.</p>)}
           </section>
         )}
+        {!loading && view === "Báo cáo" && (
+          <section aria-label="Báo cáo học tập">
+            <label className="report-select">
+              Báo cáo
+              <select value={academicKind} onChange={event => {
+                const kind = event.currentTarget.value;
+                if (isAcademicKind(kind)) setAcademicKind(kind);
+              }}>
+                {ACADEMIC_KINDS.map(kind => <option key={kind} value={kind}>{ACADEMIC_REPORTS[kind].label}</option>)}
+              </select>
+            </label>
+            <ScopeNotice cache={cache} scope={academicKind} updatedAt={academic?.updatedAt} latest={latest} />
+            {academic && <AcademicPanel key={`${account?.id}/${academicKind}`} items={academic.items}
+              reportName={ACADEMIC_REPORTS[academicKind].label} />}
+          </section>
+        )}
       </main>
 
       <footer className="footer">
@@ -328,7 +356,7 @@ export function SchedulePopup() {
         </div>
         {confirmClear && (
           <div className="notice warning">
-            <p>Xóa lịch và tài khoản đã lưu trên thiết bị này?</p>
+            <p>Xóa dữ liệu FAP và tài khoản đã lưu trên thiết bị này?</p>
             <div className="actions">
               <button className="destructive" disabled={sending} onClick={() => void send({ type: "clear" })}>Xác nhận xóa</button>
               <button disabled={sending} onClick={() => setConfirmClear(false)}>Hủy</button>

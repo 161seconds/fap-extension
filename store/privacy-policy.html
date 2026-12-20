@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Chính sách quyền riêng tư | FAP Quick View</title>
+  <style>
+    :root { color: #162c25; background: #f4f7f1; font: 16px/1.65 Inter, "Segoe UI", sans-serif; }
+    body { max-width: 48rem; margin: 0 auto; padding: 2rem 1.25rem 3rem; }
+    h1, h2, h3 { line-height: 1.25; }
+    h1 { margin-block: .35rem; }
+    h2 { border-bottom: 1px solid #bccfc2; padding-bottom: .5rem; }
+    h3 { margin-bottom: .25rem; }
+    p { margin-top: .5rem; }
+    a { color: #19583f; }
+    nav { display: flex; flex-wrap: wrap; gap: 1rem; }
+    section + section { margin-top: 3rem; }
+  </style>
+</head>
+<body>
+  <header>
+    <strong>FAP Quick View</strong>
+    <h1>Chính sách quyền riêng tư</h1>
+    <p>Hiệu lực từ <time datetime="2026-12-20">20 tháng 12 năm 2026</time></p>
+    <nav aria-label="Ngôn ngữ">
+      <a href="#vi">Tiếng Việt</a>
+      <a href="#en" lang="en">English</a>
+    </nav>
+  </header>
+  <main>
+    <section id="vi" aria-labelledby="vi-title">
+      <h2 id="vi-title">Tiếng Việt</h2>
+
+      <h3>Đồng bộ và lưu dữ liệu FAP</h3>
+      <p>Khi bạn bấm đồng bộ, tiện ích dùng phiên FAP đang đăng nhập trong trình duyệt để đọc tên, mã sinh viên, lịch học, lịch thi, điểm danh, điểm chi tiết và bảng điểm tích lũy. FAP xử lý việc đăng nhập. Tiện ích lưu dữ liệu học tập trong bộ nhớ cục bộ của tiện ích trên profile trình duyệt để bạn xem ngoại tuyến. Yêu cầu lấy cấu hình tiện ích được gửi riêng, không kèm dữ liệu sinh viên.</p>
+
+      <h3>Kết nối Google Calendar</h3>
+      <p>Nếu bạn chọn kết nối Google Calendar, API OAuth của tiện ích xử lý mã cấp quyền và token làm mới với Google. Thông tin kết nối, gồm token làm mới và mã lịch, được lưu cục bộ. Tiện ích gửi chi tiết lịch học và lịch thi, gồm tên môn, ngày giờ, phòng và ghi chú lịch, tới Google để đồng bộ vào lịch riêng <strong>FAP Quick View</strong>. Báo cáo điểm danh và điểm được lưu cục bộ.</p>
+      <p>Tiện ích chỉ dùng dữ liệu để cung cấp các chức năng nêu trên. Việc sử dụng dữ liệu Google tuân theo <a href="https://developers.google.com/terms/api-services-user-data-policy">Chính sách dữ liệu người dùng dịch vụ API của Google</a>, gồm các yêu cầu Limited Use.</p>
+
+      <h3>Xóa dữ liệu và ngắt kết nối</h3>
+      <p>Tùy chọn <strong>Xóa dữ liệu</strong> gỡ bản lưu FAP và thông tin kết nối Google Calendar trên profile trình duyệt. Bản lưu cũ cũng được thay khi bạn xác nhận đổi tài khoản FAP. <strong>Ngắt kết nối</strong> gỡ token làm mới đã lưu và dừng đồng bộ Calendar. Bạn có thể thu hồi quyền trong tài khoản Google. Các sự kiện đã tạo vẫn nằm trong Google Calendar và có thể xóa tại đó.</p>
+
+      <h3>Liên hệ</h3>
+      <p>Gửi câu hỏi về quyền riêng tư tới địa chỉ hỗ trợ ghi trên trang FAP Quick View tại Chrome Web Store.</p>
+    </section>
+
+    <section id="en" lang="en" aria-labelledby="en-title">
+      <h2 id="en-title">Privacy Policy</h2>
+      <p>Effective <time datetime="2026-12-20">December 20, 2026</time></p>
+
+      <h3>FAP sync and offline storage</h3>
+      <p>When you start a sync, the extension uses your signed-in FAP browser session to read your name, student ID, class and exam schedules, attendance, detailed grades, and transcript. FAP handles sign-in. The extension stores academic data locally in the browser profile so you can view it offline. The extension requests configuration separately without including student data.</p>
+
+      <h3>Google Calendar connection</h3>
+      <p>If you connect Google Calendar, the extension's OAuth API exchanges authorization codes and refresh tokens with Google. The extension stores connection details, including the refresh token and calendar ID, locally. It sends class and exam details, including subject names, dates, times, rooms, and schedule notes, to Google to sync them in a dedicated <strong>FAP Quick View</strong> calendar. Attendance and grade reports stay in local storage.</p>
+      <p>The extension uses data to provide the features described above. Its use of Google data follows the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including its Limited Use requirements.</p>
+
+      <h3>Delete data and disconnect</h3>
+      <p>Choose <strong>Clear data</strong> (<span lang="vi">Xóa dữ liệu</span>) to remove saved FAP data and Google Calendar connection details from this browser profile. Confirming a switch to another FAP account also replaces the previous cache. <strong>Disconnect</strong> (<span lang="vi">Ngắt kết nối</span>) removes the saved refresh token and stops Calendar sync. You can revoke access from your Google Account. Events already created remain in Google Calendar, where you can delete them.</p>
+
+      <h3>Contact</h3>
+      <p>For questions about privacy, use the support email on the FAP Quick View Chrome Web Store listing.</p>
+    </section>
+  </main>
+</body>
+</html>
