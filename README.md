@@ -1,75 +1,97 @@
 # FAP Quick View
 
-A Manifest V3 browser extension for viewing FAP class schedules, exams, attendance, grades, and transcripts offline.
+A Chrome and Brave extension for students using the [FPT Academic Portal](https://fap.fpt.edu.vn/). Sync your timetable, exam schedule, attendance, grades, and transcript from your signed-in FAP session, then view them offline.
 
-## Project structure
+[Chrome Web Store](https://chromewebstore.google.com/detail/fap-quick-view/gbilbaffjnhgegldpklhneljhknbhdjd) · [Privacy policy](https://161seconds.github.io/fap-extension/privacy-policy.html)
 
-```text
-backend/
-  FapQuickView.API/        ASP.NET Core configuration and Google OAuth endpoints
-  FapQuickView.Service/    Configuration models and validation
-  FapQuickView.Tests/      xUnit API integration and OAuth tests
-  FapQuickView.sln
-frontend/
-  public/manifest.json     Extension manifest
-  src/app/                 Popup entry point, service worker, and FAP content script
-  src/features/schedule/   React popup, HTML parser, and sync rules
-  src/features/calendar/   Google OAuth and calendar event reconciliation
-  src/tests/               Parser, schedule sync, and Google Calendar tests
+![FAP Quick View daily timetable and detailed grades with sample data](frontend/screenshots/overview.png)
+
+*Version 0.4.1 preview with sample data.*
+
+## Features
+
+- See today's classes, the weekly timetable, and upcoming exams from the popup.
+- Filter attendance and detailed grades by term and course, or open the cumulative transcript.
+- Sync upcoming classes and exams to a dedicated **FAP Quick View** calendar.
+- Starting with version 0.4.1, back up saved FAP data to Supabase with Google sign-in. Use the backup panel to delete your cloud copy.
+
+## Getting started
+
+1. Install the [public release](https://chromewebstore.google.com/detail/fap-quick-view/gbilbaffjnhgegldpklhneljhknbhdjd) or [build from source](#build-from-source).
+2. Sign in to FAP in the same browser profile, then open the popup and run the first sync.
+3. Switch between the daily timetable, weekly timetable, exams, and academic reports. Saved data stays available offline.
+
+If FAP omits the final week, the initial sync covers the current week and the next 12 weeks. Use the popup footer to load more weeks or retry failed requests. When Google Calendar is connected, the extension syncs upcoming events after each FAP sync. The backup panel saves data when you request a backup.
+
+## Build from source
+
+Use Node.js 22.12 or later and Chrome 120 or later, or a compatible Brave version.
+
+```bash
+npm --prefix frontend ci
+npm --prefix frontend run build
 ```
 
-## Run the extension
+Open `chrome://extensions` or `brave://extensions`, enable **Developer mode**, select **Load unpacked**, and choose `frontend/dist`. Reload the extension from this page after rebuilding.
 
-Requires Node.js 22.12+ and Chrome 120+ or a compatible Chromium browser.
+## How it works
 
-```powershell
-cd frontend
-npm ci
-npm run build
+```mermaid
+flowchart LR
+    FAP["FPT Academic Portal"] -->|"Active FAP session"| Extension["FAP Quick View"]
+    Extension -->|"Offline cache"| Browser["Browser storage"]
+    Extension -->|"Backup in v0.4.1"| Supabase["Supabase"]
+    Extension -->|"Optional calendar sync"| Calendar["Google Calendar"]
+    Extension -->|"Configuration and OAuth exchange"| API[".NET API"]
 ```
 
-1. Open `chrome://extensions` or `brave://extensions`. Enable **Developer mode**, choose **Load unpacked**, and select `frontend/dist`.
-2. Sign in to FAP in the same browser profile. Open the popup and click **Đồng bộ toàn bộ** (Sync all). The extension opens a FAP tab and reads your schedule using the active session.
-3. Choose **Hôm nay** (Today), **Lịch tuần** (Weekly schedule), **Lịch thi** (Exams), or **Báo cáo** (Academic reports). The latter shows attendance, detailed grades, and the transcript. Pick a term and course for attendance or detailed grades. Saved data remains available after you close the FAP tab or go offline.
+The extension reads FAP pages in the browser and caches data in `chrome.storage.local`. Supabase row-level security isolates cloud backups by account. The API exchanges Google Calendar OAuth codes and refresh tokens. Calendar event requests go directly from the extension to Google.
 
-When FAP provides a last week, the extension syncs through that week. Otherwise, the first sync requests the current week and the next 12 weeks, including any empty weeks in between. Use **Tải thêm 12 tuần** (Load 12 more weeks) to extend the range and **Thử tải phần còn thiếu** (Retry missing data) to retry incomplete requests.
+## Run the API
 
-The extension updates the exam schedule after loading all pages and terms available through links or GET filters. Academic reports replace the previous snapshot after all available terms and courses are loaded. Account details, schedules, and academic reports are stored in `chrome.storage.local`.
+The 0.4.1 cloud build uses the [production API](https://fap-quick-view-api.vercel.app/api/v1/extension/config). For a custom cloud deployment, update `frontend/src/shared/api.ts` and its host permission in [`frontend/public/manifest.json`](frontend/public/manifest.json).
 
-## Sync with Google Calendar
+Run the API locally with the .NET 10 SDK from the repository root.
 
-1. Enable the Google Calendar API in Google Cloud. Create an OAuth client of type **Web application** and register the redirect URI exactly as shown below. If the consent screen uses Testing mode, add the Google account as a test user.
-
-   `http://127.0.0.1:5163/api/v1/extension/calendar/callback`
-
-2. Copy FAP Quick View's ID from `chrome://extensions` or `brave://extensions`. Save the OAuth settings from the repository root and run the API in Development mode.
-
-   ```powershell
-   dotnet user-secrets set "GoogleCalendar:ClientId" "<client-id>" --project backend/FapQuickView.API
-   dotnet user-secrets set "GoogleCalendar:ClientSecret" "<client-secret>" --project backend/FapQuickView.API
-   dotnet user-secrets set "GoogleCalendar:ExtensionId" "<extension-id>" --project backend/FapQuickView.API
-   dotnet run --project backend/FapQuickView.API -- --environment Development
-   ```
-
-3. Reload the extension, sync FAP, then open **Google Calendar** in the popup footer and choose **Kết nối Google** (Connect Google). Choose **Đồng bộ Calendar** (Sync Calendar) to retry using the saved schedule.
-
-The extension creates a dedicated **FAP Quick View** calendar using the `calendar.app.created` scope. It syncs after connecting and again after each FAP sync. Changes apply to future events managed by the extension in successfully loaded weeks and exam schedules. Events with incomplete times are shown as free all-day entries with the available time in the description.
-
-The API exchanges OAuth codes and refresh tokens. Calendar event requests go directly from the extension to Google. Choosing **Ngắt kết nối** (Disconnect) removes the saved Google credential from the browser.
-
-## Run the configuration API
-
-Run from the repository root with the .NET 10 SDK.
-
-```powershell
+```bash
 dotnet run --project backend/FapQuickView.API
 ```
 
-`GET http://127.0.0.1:5163/api/v1/extension/config` returns `requestTimeoutSeconds` and `minimumSupportedVersion` from `backend/FapQuickView.API/appsettings.json`. The extension uses built-in defaults if the API is unavailable.
+Cloud source builds include `backend/Dockerfile` for running the API on the local port.
 
-## Run tests
+```bash
+docker build -t fap-quick-view-api ./backend
+docker run --rm -p 127.0.0.1:5163:8080 fap-quick-view-api
+```
 
-```powershell
+Open [the local configuration endpoint](http://127.0.0.1:5163/api/v1/extension/config) to verify the request timeout and minimum extension version.
+
+### Supabase backup
+
+1. Apply the migration under `supabase/migrations/` from the 0.4.1 cloud source to your Supabase project.
+2. Enable Google sign-in in Supabase Auth. Register `https://YOUR_PROJECT_REF.supabase.co/auth/v1/callback` with the Google OAuth web client.
+3. Add `https://YOUR_EXTENSION_ID.chromiumapp.org/fap-backup` to the Supabase redirect allow list for each extension ID you use.
+4. Set `Extension__Supabase__Url` and `Extension__Supabase__PublishableKey` on the API deployment. In a fork, update the optional host permission in the manifest to match the Supabase URL.
+
+### Google Calendar
+
+1. Enable the Google Calendar API and create a Google OAuth client of type **Web application**. Register `https://fap-quick-view-api.vercel.app/api/v1/extension/calendar/callback`, or the equivalent callback on your API deployment. The extension requests the `https://www.googleapis.com/auth/calendar.app.created` scope. Add your Google account to the OAuth test users if the consent screen is in Testing mode.
+2. For the cloud build, configure the Supabase project URL and publishable key as described above. Create the `fap_google_calendar_oauth` secret in Supabase Vault with `clientId` and `clientSecret` as JSON fields.
+3. Set `GoogleCalendar__SupabaseSecretKey`, `GoogleCalendar__CallbackUrl`, and `GoogleCalendar__ExtensionId` on the cloud API deployment. Use `GoogleCalendar__AdditionalExtensionIds__0` for a trusted unpacked build alongside the Store build.
+
+Local OAuth testing uses `http://127.0.0.1:5163/api/v1/extension/calendar/callback`. Supply `GoogleCalendar__ClientId`, `GoogleCalendar__ClientSecret`, and `GoogleCalendar__ExtensionId` through environment variables or a Docker environment file kept outside the repository.
+
+## Project layout
+
+| Path | Contents |
+| --- | --- |
+| [`frontend/`](frontend/) | React popup, FAP reader, service worker, and extension tests |
+| [`backend/`](backend/) | ASP.NET Core configuration API, Google OAuth endpoints, and API tests |
+| [`store/`](store/) | [English Store description](store/description.txt), screenshots, and privacy policy |
+
+## Tests
+
+```bash
 npm --prefix frontend test
 dotnet test backend/FapQuickView.sln -c Release
 ```

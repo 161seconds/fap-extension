@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "FAP Quick View",
   "version": "0.3.0",
-  "description": "Xem lịch học, lịch thi, điểm danh và bảng điểm FAP, kể cả khi ngoại tuyến.",
+  "description": "View FPT Academic Portal schedules, exams, attendance, grades, and transcripts offline.",
   "minimum_chrome_version": "120",
   "incognito": "not_allowed",
   "icons": {

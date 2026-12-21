@@ -1,0 +1,7 @@
+FAP Quick View is an independent extension for students using the FPT Academic Portal (FAP). Open the popup to check your current and upcoming classes, weekly timetable, exam schedule, attendance, detailed grades, and cumulative transcript.
+
+Sign in to FAP in the same browser profile, then run your first sync from the popup. Your saved timetable and academic reports stay available offline. Choose a term and course to find attendance or detailed grades.
+
+Connect Google Calendar to sync upcoming classes and exams to a dedicated FAP Quick View calendar. You can also back up your saved FAP data to Supabase by signing in with Google.
+
+Use the popup to clear the data saved in your browser or delete your Supabase backup.
