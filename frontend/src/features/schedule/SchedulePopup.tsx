@@ -57,7 +57,7 @@ function Lessons({ items, current }: { items: Lesson[]; current?: Lesson }) {
     <ul className="schedule-list">
       {items.map((item, index) => (
         <ScheduleRow key={index} item={item} current={item === current}>
-          <small>{`Slot ${item.slot}`}{item.room && ` · Phòng ${item.room}`}</small>
+          <small>Slot {item.slot} · {item.room ? `Phòng ${item.room}` : "Chưa có phòng"}</small>
         </ScheduleRow>
       ))}
     </ul>
@@ -69,7 +69,9 @@ function Exams({ items }: { items: Exam[] }) {
     <ul className="schedule-list">
       {items.map((item, index) => (
         <ScheduleRow key={index} item={item}>
-          <small><time dateTime={item.date}>{fullDate(item.date)}</time>{item.room && ` · Phòng ${item.room}`}</small>
+          <small>
+            <time dateTime={item.date}>{fullDate(item.date)}</time> · {item.room ? `Phòng ${item.room}` : "Chưa có phòng"}
+          </small>
           {(item.format || item.kind) && (
             <div className="exam-tags">
               {item.format && <small title="Hình thức thi">{item.format}</small>}
